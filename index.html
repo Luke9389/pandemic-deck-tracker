@@ -1,0 +1,1583 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Pandemic Deck Tracker</title>
+    <meta
+      name="claude:search"
+      content="A one-screen phone companion for the cooperative board game Pandemic. Set players, funding level and epidemic count, pick the nine starting infection cities, then log player-deck draws to see the chance of an epidemic or how many turns you are safe for, and tap a disease colour then a city to record infection cards. Near-black containment-lab screen with acid-green accents and the four disease colours; a card counter or deck tracker."
+    />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link
+      href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500;600&family=IBM+Plex+Sans+Condensed:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      :root {
+        color-scheme: dark;
+        --bg: #070908;
+        --panel: #0e1311;
+        --deep: #070908;
+        --line: #22302a;
+        --raise: #17201c;
+        --ink: #e6f2ea;
+        --mut: #8fa99a;
+        --epi: #a3e635;
+        --on-epi: #0b1400;
+        --hot: #ff5141;
+        --blue: #2f6fe0;
+        --yellow: #facc15;
+        --black: #070908;
+        --red: #d42e22;
+        --mono: "IBM Plex Mono", ui-monospace, monospace;
+        --cond: "IBM Plex Sans Condensed", "Arial Narrow", sans-serif;
+      }
+      * {
+        box-sizing: border-box;
+        min-width: 0;
+      }
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+      }
+      body {
+        background: var(--bg);
+        color: var(--ink);
+        font: 16px/1.45 var(--cond);
+        overflow-x: clip;
+      }
+      h1,
+      h2,
+      h3 {
+        font-family: var(--cond);
+        font-weight: 700;
+        line-height: 1.05;
+        margin: 0;
+      }
+      button,
+      input {
+        font: inherit;
+        color: inherit;
+      }
+      button {
+        cursor: pointer;
+        border: 0;
+        border-radius: 4px;
+        min-height: 44px;
+        padding: 8px 14px;
+        background: var(--raise);
+        font-weight: 600;
+      }
+      button:focus-visible,
+      input:focus-visible {
+        outline: 2px solid var(--epi);
+        outline-offset: 2px;
+      }
+      button:disabled {
+        opacity: 0.35;
+        cursor: default;
+      }
+      main {
+        max-width: 640px;
+        margin: 0 auto;
+        padding: 10px max(16px, 4vw) 24px;
+        display: grid;
+        gap: 14px;
+      }
+      .top {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+      .top h1 {
+        font: 600 13px var(--mono);
+        text-transform: uppercase;
+        letter-spacing: 0.08em;
+        color: var(--epi);
+        flex: 1;
+      }
+      .top button {
+        background: var(--panel);
+        border: 1px solid var(--line);
+        font: 600 12px var(--mono);
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        padding: 6px 10px;
+      }
+      .card {
+        background: var(--panel);
+        border-radius: 6px;
+        padding: 14px;
+        border: 1px solid var(--line);
+      }
+      .card.on {
+        border-color: var(--epi);
+      }
+      .card.off {
+        opacity: 0.45;
+      }
+      .ph {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin-bottom: 8px;
+      }
+      .ph h2 {
+        font: 600 12px/1.2 var(--mono);
+        text-transform: uppercase;
+        letter-spacing: 0.08em;
+        color: var(--mut);
+        flex: 1;
+      }
+      #cardp .ph h2::before {
+        content: "01 / ";
+      }
+      #cardi .ph h2::before {
+        content: "02 / ";
+      }
+      .now {
+        background: var(--epi);
+        color: var(--on-epi);
+        font: 600 11px var(--mono);
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        border-radius: 2px;
+        padding: 2px 6px;
+      }
+      .card.off .now {
+        display: none;
+      }
+      .turn {
+        color: var(--mut);
+        font: 500 12px var(--mono);
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+      }
+      .pips {
+        display: flex;
+        gap: 6px;
+        margin: -2px 0 10px;
+      }
+      .pips i {
+        flex: 1;
+        height: 6px;
+        border-radius: 1px;
+        background: var(--deep);
+        border: 1px solid var(--line);
+      }
+      .pips i.d {
+        background: var(--epi);
+        border-color: var(--epi);
+      }
+      .ev {
+        display: flex;
+        gap: 8px;
+        margin-top: 8px;
+      }
+      .ev button {
+        flex: 1;
+        line-height: 1.15;
+      }
+      .ev small {
+        display: block;
+        font-weight: 500;
+        color: var(--mut);
+      }
+      #quiet,
+      #rpop {
+        background: transparent;
+        border: 1px dashed var(--line);
+        font-size: 14px;
+        min-height: 40px;
+      }
+      .bigrow {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: flex-end;
+        gap: 8px 12px;
+      }
+      .big {
+        font-family: var(--cond);
+        font-weight: 700;
+        font-size: clamp(56px, 20vw, 92px);
+        line-height: 0.85;
+        letter-spacing: -0.02em;
+      }
+      .meter {
+        flex: 1 1 90px;
+        display: grid;
+        gap: 6px;
+        padding-bottom: 4px;
+        font: 500 11px var(--mono);
+        letter-spacing: 0.04em;
+        text-transform: uppercase;
+        color: var(--mut);
+      }
+      .meter[hidden] {
+        display: none;
+      }
+      .meter b {
+        display: block;
+        height: 6px;
+        background: var(--raise);
+        border-radius: 1px;
+      }
+      .meter i {
+        display: block;
+        height: 100%;
+        width: 0;
+      }
+      .lede {
+        font-weight: 600;
+        margin: 2px 0 0;
+      }
+      .sub {
+        color: var(--mut);
+        font-size: 15px;
+        margin: 4px 0 0;
+      }
+      .warn {
+        color: var(--hot);
+        font-weight: 600;
+        font-size: 15px;
+        margin: 4px 0 0;
+      }
+      .alert {
+        margin-top: 10px;
+        border-radius: 4px;
+        padding: 8px 10px;
+        font-size: 14px;
+        font-weight: 600;
+        border: 1px dashed var(--hot);
+        color: var(--hot);
+        display: flex;
+        gap: 8px;
+        align-items: flex-start;
+      }
+      .alert::before {
+        content: "";
+        flex: none;
+        width: 16px;
+        height: 16px;
+        margin-top: 2px;
+        background: currentColor;
+        -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3 2 21h20L12 3z'/%3E%3Cpath d='M12 10v5M12 18h.01'/%3E%3C/svg%3E") center / contain no-repeat;
+        mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3 2 21h20L12 3z'/%3E%3Cpath d='M12 10v5M12 18h.01'/%3E%3C/svg%3E") center / contain no-repeat;
+      }
+      .alert.soon {
+        border-color: var(--yellow);
+        color: var(--yellow);
+      }
+      .alert:empty {
+        display: none;
+      }
+      .warn:empty {
+        display: none;
+      }
+      .acts {
+        display: flex;
+        gap: 6px;
+        margin-top: 12px;
+      }
+      .acts button {
+        flex: 1;
+        min-height: 56px;
+        line-height: 1.1;
+        font-size: 16px;
+        background: var(--raise);
+        border: 1px solid #2a3a32;
+      }
+      .acts .e {
+        background: var(--epi);
+        color: var(--on-epi);
+        border-color: var(--epi);
+      }
+      .acts small {
+        display: block;
+        font: 500 11px var(--mono);
+        text-transform: uppercase;
+        margin-top: 3px;
+        opacity: 0.8;
+      }
+      .minor {
+        display: flex;
+        gap: 6px;
+        margin-top: 6px;
+      }
+      .minor button {
+        flex: 1;
+        background: transparent;
+        border: 1px solid var(--line);
+        font-size: 14px;
+        min-height: 40px;
+        padding: 4px 8px;
+      }
+      .stats {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 6px;
+        margin-top: 12px;
+        font: 500 10px var(--mono);
+        letter-spacing: 0.04em;
+        text-transform: uppercase;
+        color: var(--mut);
+      }
+      .stats span {
+        display: flex;
+        flex-direction: column;
+        border: 1px solid var(--line);
+        border-radius: 4px;
+        padding: 6px 8px;
+      }
+      .stats b {
+        color: var(--ink);
+        font: 700 22px/1.1 var(--cond);
+      }
+      .ihead {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 8px;
+        margin-bottom: 10px;
+      }
+      .ihead h2 {
+        font-size: 26px;
+      }
+      .ihead span {
+        color: var(--mut);
+        font-size: 14px;
+      }
+      .cols {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 8px;
+      }
+      .col {
+        min-height: 68px;
+        border-radius: 4px;
+        display: flex;
+        flex-direction: column;
+        align-items: flex-start;
+        justify-content: center;
+        padding: 8px 14px;
+        background: var(--c);
+        color: #fff;
+        text-align: left;
+      }
+      .col b {
+        font-size: 20px;
+        line-height: 1;
+      }
+      .col span {
+        font: 500 11px var(--mono);
+        text-transform: uppercase;
+        margin-top: 4px;
+      }
+      .col[data-c="yellow"] {
+        color: #241b00;
+      }
+      .col[data-c="black"] {
+        box-shadow: inset 0 0 0 1.5px #9aa7a0;
+      }
+      .peek {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 8px;
+        margin-top: 10px;
+      }
+      .peek button {
+        background: transparent;
+        border: 1px solid var(--line);
+        font: 600 11px var(--mono);
+        letter-spacing: 0.04em;
+        text-transform: uppercase;
+      }
+      .peek #topbtn {
+        border-color: var(--epi);
+        color: var(--epi);
+      }
+      .chips {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+      }
+      .chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        min-height: 36px;
+        padding: 4px 10px 4px 8px;
+        border-radius: 4px;
+        background: var(--deep);
+        border: 1px solid var(--line);
+        font-size: 15px;
+        font-weight: 500;
+      }
+      .chip i {
+        width: 12px;
+        height: 12px;
+        border-radius: 50%;
+        flex: none;
+        background: var(--c);
+        box-shadow: 0 0 0 1.5px #ffffff55;
+        display: inline-block;
+      }
+      .chip em {
+        font-style: normal;
+        font-size: 13px;
+        font-weight: 700;
+        color: var(--yellow);
+        margin-left: auto;
+      }
+      .chip.sel {
+        background: var(--ink);
+        color: var(--bg);
+      }
+      .chip.sel em {
+        color: var(--bg);
+      }
+      .list {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 6px;
+      }
+      .list .chip {
+        min-height: 50px;
+        width: 100%;
+        text-align: left;
+      }
+      .list .chip span {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .chip.deep {
+        opacity: 0.3;
+      }
+      .chip.gone {
+        opacity: 0.4;
+        text-decoration: line-through;
+      }
+      .chip.hotc {
+        border-color: var(--yellow);
+      }
+      .ov {
+        position: fixed;
+        inset: 0;
+        background: #000b;
+        z-index: 20;
+        display: flex;
+        align-items: flex-end;
+        justify-content: center;
+      }
+      .ov[hidden] {
+        display: none;
+      }
+      .sheet {
+        background: var(--bg);
+        border-top: 4px solid var(--c, var(--ink));
+        border-radius: 6px 6px 0 0;
+        width: 100%;
+        max-width: 640px;
+        max-height: 94%;
+        overflow: auto;
+        padding: 16px max(16px, 4vw) 18px;
+      }
+      .sheet h2 {
+        font-size: 28px;
+        margin: 0 0 4px;
+      }
+      .sheet h3 {
+        font: 600 12px var(--mono);
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        margin: 14px 0 6px;
+        color: var(--mut);
+      }
+      .sheet ol {
+        padding-left: 22px;
+        margin: 6px 0;
+      }
+      .sheet li {
+        margin: 6px 0;
+      }
+      .sheet .note {
+        color: var(--mut);
+        font-size: 14px;
+        margin: 4px 0 10px;
+      }
+      .foot {
+        display: flex;
+        gap: 8px;
+        margin-top: 14px;
+      }
+      .foot button {
+        flex: 1;
+      }
+      .foot .go {
+        background: var(--epi);
+        color: var(--on-epi);
+      }
+      .seg {
+        display: flex;
+        gap: 6px;
+        margin: 8px 0 10px;
+      }
+      .seg button {
+        flex: 1;
+        min-height: 40px;
+        background: var(--c);
+        color: #fff;
+        opacity: 0.45;
+        font-size: 14px;
+      }
+      .seg button[data-c="yellow"] {
+        color: #241b00;
+      }
+      .seg button[data-c="black"] {
+        box-shadow: inset 0 0 0 1.5px #9aa7a0;
+      }
+      .seg button[aria-pressed="true"] {
+        opacity: 1;
+        outline: 2px solid var(--ink);
+      }
+      .slots {
+        display: grid;
+        gap: 6px;
+        margin: 8px 0;
+      }
+      .slot {
+        display: grid;
+        grid-template-columns: 4.6em minmax(0, 1fr);
+        gap: 8px;
+        align-items: center;
+      }
+      .slot > b {
+        font: 600 12px var(--mono);
+        text-transform: uppercase;
+        color: var(--mut);
+      }
+      .slot .chips {
+        min-height: 36px;
+      }
+      .slot .empty {
+        border: 1px dashed var(--line);
+        border-radius: 8px;
+        min-height: 36px;
+        min-width: 64px;
+        display: inline-block;
+      }
+      .log {
+        display: grid;
+        gap: 4px;
+        margin: 0;
+        padding: 0;
+        list-style: none;
+      }
+      .log .tn {
+        border-top: 1px solid var(--line);
+        padding-top: 10px;
+        margin-top: 8px;
+        font: 600 12px var(--mono);
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        color: var(--mut);
+      }
+      .log .tn:first-child {
+        border-top: 0;
+        margin-top: 0;
+        padding-top: 0;
+      }
+      .log .pd {
+        color: var(--mut);
+        font-size: 14px;
+      }
+      .log li {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        font-size: 15px;
+      }
+      .log li i {
+        width: 12px;
+        height: 12px;
+        border-radius: 50%;
+        background: var(--c);
+        box-shadow: 0 0 0 1.5px #ffffff55;
+      }
+      .log .ep {
+        color: var(--epi);
+        font-weight: 700;
+        font-family: var(--cond);
+        font-size: 17px;
+        margin-top: 6px;
+      }
+      .log .st {
+        color: var(--mut);
+        font-weight: 700;
+        font-family: var(--cond);
+        font-size: 17px;
+        margin-top: 6px;
+      }
+      .log small {
+        color: var(--mut);
+        margin-left: auto;
+      }
+      #rmode[aria-pressed="true"] {
+        background: var(--hot);
+        color: #2a0400;
+      }
+      .form {
+        display: grid;
+        gap: 8px;
+        margin-top: 10px;
+      }
+      .f {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        align-items: center;
+        gap: 10px;
+        background: var(--panel);
+        border-radius: 4px;
+        padding: 8px 12px;
+      }
+      .f label {
+        font-weight: 600;
+      }
+      .f small {
+        display: block;
+        color: var(--mut);
+        font-weight: 400;
+        font-size: 13px;
+      }
+      .step {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+      }
+      .step button {
+        width: 44px;
+        padding: 0;
+        font-size: 22px;
+        background: var(--deep);
+      }
+      .step input::-webkit-inner-spin-button,
+      .step input::-webkit-outer-spin-button {
+        -webkit-appearance: none;
+        margin: 0;
+      }
+      .step input {
+        -moz-appearance: textfield;
+        appearance: textfield;
+        width: 52px;
+        text-align: center;
+        font-size: 18px;
+        font-weight: 700;
+        background: transparent;
+        border: 0;
+      }
+      .pl {
+        display: flex;
+        gap: 4px;
+      }
+      .pl button {
+        width: 46px;
+        padding: 0;
+        background: var(--deep);
+      }
+      .pl button[aria-pressed="true"] {
+        background: var(--ink);
+        color: var(--bg);
+      }
+      .sum {
+        margin-top: 10px;
+        background: var(--deep);
+        border-radius: 4px;
+        padding: 10px 12px;
+        font-size: 15px;
+      }
+      .foot .resume {
+        background: var(--ink);
+        color: var(--bg);
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <div class="top">
+        <h1>Pandemic Deck Tracker</h1>
+        <span class="turn" id="turn"></span>
+        <button id="undo" type="button">Undo</button
+        ><button id="setup" type="button">Setup</button>
+      </div>
+
+      <div class="card" id="cardp">
+        <div class="ph">
+          <h2>Draw 2 player cards</h2>
+          <span class="now">Active</span>
+        </div>
+        <div class="bigrow">
+          <div class="big" id="pbig">–</div>
+          <div class="meter" id="pmeter" hidden><b><i></i></b><span>Epidemic risk</span></div>
+        </div>
+        <p class="lede" id="plede"></p>
+        <p class="sub" id="pline"></p>
+        <p class="warn" id="pwarn"></p>
+        <div class="alert" id="palert"></div>
+        <div class="acts">
+          <button id="safe" type="button">
+            No epidemic<small>2 cards</small>
+          </button>
+          <button id="e1" class="e" type="button">
+            1 Epidemic<small>2 cards</small>
+          </button>
+          <button id="e2" class="e" type="button">
+            2 Epidemics<small>2 cards</small>
+          </button>
+        </div>
+        <div class="stats" id="pstats"></div>
+      </div>
+
+      <div class="card" id="cardi">
+        <div class="ph">
+          <h2 id="inext">Infect</h2>
+          <span class="now">Active</span>
+        </div>
+        <div class="pips" id="pips"></div>
+        <div class="cols" id="cols"></div>
+        <div class="ev">
+          <button id="quiet" type="button">
+            One Quiet Night<small>skip this infect step</small></button
+          ><button id="rpop" type="button">
+            Resilient Population<small>remove a discarded card</small>
+          </button>
+        </div>
+        <div class="peek">
+          <button id="topbtn" type="button">On top of deck</button
+          ><button id="histbtn" type="button">History</button>
+        </div>
+      </div>
+    </main>
+
+    <div class="ov" id="ov" hidden>
+      <div
+        class="sheet"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="ovt"
+        id="sheet"
+      ></div>
+    </div>
+
+    <script>
+      {
+        const CITIES = {
+          blue: [
+            "Atlanta",
+            "Chicago",
+            "Essen",
+            "London",
+            "Madrid",
+            "Milan",
+            "Montréal",
+            "New York",
+            "Paris",
+            "San Francisco",
+            "St. Petersburg",
+            "Washington",
+          ],
+          yellow: [
+            "Bogotá",
+            "Buenos Aires",
+            "Johannesburg",
+            "Khartoum",
+            "Kinshasa",
+            "Lagos",
+            "Lima",
+            "Los Angeles",
+            "Mexico City",
+            "Miami",
+            "Santiago",
+            "São Paulo",
+          ],
+          black: [
+            "Algiers",
+            "Baghdad",
+            "Cairo",
+            "Chennai",
+            "Delhi",
+            "Istanbul",
+            "Karachi",
+            "Kolkata",
+            "Moscow",
+            "Mumbai",
+            "Riyadh",
+            "Tehran",
+          ],
+          red: [
+            "Bangkok",
+            "Beijing",
+            "Ho Chi Minh City",
+            "Hong Kong",
+            "Jakarta",
+            "Manila",
+            "Osaka",
+            "Seoul",
+            "Shanghai",
+            "Sydney",
+            "Taipei",
+            "Tokyo",
+          ],
+        };
+        const COLS = Object.keys(CITIES);
+        const COLOR = {};
+        for (const c of COLS) for (const n of CITIES[c]) COLOR[n] = c;
+        const ALL = COLS.flatMap((c) => CITIES[c]);
+        const KEY = "pandemic-tracker-v1";
+        const HAND = { 2: 4, 3: 3, 4: 2 };
+        const FIXED = { cities: 48, other: 0, rates: [2, 2, 2, 3, 3, 4, 4] };
+        const $ = (id) => document.getElementById(id);
+        const esc = (s) =>
+          String(s).replace(
+            /[&<>"']/g,
+            (m) =>
+              ({
+                "&": "&amp;",
+                "<": "&lt;",
+                ">": "&gt;",
+                '"': "&quot;",
+                "'": "&#39;",
+              })[m],
+          );
+        const pct = (p) =>
+          p <= 0
+            ? "0%"
+            : p >= 1
+              ? "100%"
+              : p < 0.01
+                ? "<1%"
+                : Math.round(p * 100) + "%";
+        const cap = (c) => c[0].toUpperCase() + c.slice(1);
+        const pl = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
+        const byCol = (list) =>
+          list
+            .slice()
+            .sort(
+              (a, b) =>
+                COLS.indexOf(COLOR[a]) - COLS.indexOf(COLOR[b]) ||
+                a.localeCompare(b),
+            );
+
+        let S,
+          hist = [],
+          sheet = null,
+          hasGame = false;
+
+        const defCfg = () => ({ players: 4, funding: 4, epi: 5, ...FIXED });
+        const fresh = (cfg) => ({
+          v: 1,
+          cfg: { ...defCfg(), ...cfg, ...FIXED },
+          drawn: 0,
+          epi: 0,
+          strata: [ALL.slice()],
+          discard: [],
+          removed: [],
+          log: [],
+          phase: "draw",
+          inf: 0,
+          turn: 1,
+        });
+        function toInfect() {
+          S.phase = "infect";
+          S.inf = 0;
+        }
+        function endTurn() {
+          S.phase = "draw";
+          S.inf = 0;
+          S.turn++;
+        }
+
+        function save() {
+          try {
+            localStorage.setItem(
+              KEY,
+              JSON.stringify({ S, hist: hist.slice(-60) }),
+            );
+          } catch (e) {}
+        }
+        function push() {
+          hist.push(JSON.stringify(S));
+          if (hist.length > 60) hist.shift();
+        }
+        function commit(fn) {
+          push();
+          fn();
+          save();
+          render();
+        }
+
+        /* ---------- player deck math ---------- */
+        function piles(cfg = S.cfg) {
+          const c = cfg,
+            deal = HAND[c.players] * c.players;
+          const rest = Math.max(0, c.cities + c.funding + c.other - deal),
+            e = Math.max(1, c.epi);
+          const base = Math.floor(rest / e),
+            r = rest % e,
+            sizes = [];
+          for (let i = 0; i < e; i++) sizes.push(base + (i < r ? 1 : 0) + 1);
+          return { deal, rest, sizes, total: rest + e };
+        }
+        function epiAt(q, drawn = S.drawn) {
+          const { sizes } = piles();
+          let start = 0;
+          for (let i = 0; i < sizes.length; i++) {
+            const end = start + sizes[i];
+            if (q < end) {
+              if (S.epi > i) return { i, p: 0 };
+              const rem = end - Math.max(start, drawn);
+              return { i, p: rem > 0 ? 1 / rem : 0 };
+            }
+            start = end;
+          }
+          return null;
+        }
+        /* chance of 2 Epidemics in the 2 cards starting at `from`,
+           assuming nothing else has come out before then */
+        function double(from) {
+          const a = epiAt(from, from),
+            b = epiAt(from + 1, from);
+          if (!a || !b || a.i === b.i) return 0;
+          return a.p * b.p;
+        }
+        function chance(from, n) {
+          const by = {};
+          let any = false;
+          for (let q = from; q < from + n; q++) {
+            const r = epiAt(q);
+            if (!r) continue;
+            any = true;
+            by[r.i] = (by[r.i] || 0) + r.p;
+          }
+          let none = 1;
+          for (const k in by) none *= 1 - Math.min(1, by[k]);
+          return any ? 1 - none : null;
+        }
+        function curPile() {
+          const { sizes } = piles();
+          let start = 0;
+          for (let i = 0; i < sizes.length; i++) {
+            const end = start + sizes[i];
+            if (S.drawn < end) return { i, end };
+            start = end;
+          }
+          return null;
+        }
+        const rate = (e = S.epi) => {
+          const r = S.cfg.rates;
+          return r[Math.min(e, r.length - 1)] ?? 2;
+        };
+
+        /* ---------- infection deck ---------- */
+        function drawCity(n, setup) {
+          const i = S.strata.findIndex((s) => s.includes(n));
+          if (i < 0) return;
+          S.strata[i] = S.strata[i].filter((x) => x !== n);
+          S.strata = S.strata.filter((s) => s.length);
+          S.discard.push(n);
+          S.log.push(setup ? { c: n, s: 1, t: 0 } : { c: n, t: S.turn });
+        }
+        function removeCard(n) {
+          if (!S.discard.includes(n)) return;
+          S.discard = S.discard.filter((x) => x !== n);
+          S.removed.push(n);
+          S.log.push({ r: n, t: S.turn });
+        }
+        function epidemic(city, rp) {
+          S.epi++;
+          if (city) {
+            const L = S.strata.length - 1;
+            if (L >= 0) S.strata[L] = S.strata[L].filter((x) => x !== city);
+            S.discard.push(city);
+          }
+          S.log.push({ e: S.epi, c: city || null, t: S.turn });
+          if (rp) removeCard(rp);
+          S.strata = S.strata.filter((s) => s.length);
+          if (S.discard.length) S.strata.unshift(S.discard.slice());
+          S.discard = [];
+        }
+        const shuffled = () => S.epi > 0 && S.strata.length > 1;
+        function nextProbs() {
+          let left = rate();
+          const out = {};
+          for (const s of S.strata) {
+            if (left <= 0) break;
+            const p = Math.min(1, left / s.length);
+            for (const n of s) out[n] = p;
+            left -= s.length;
+          }
+          return out;
+        }
+
+        /* ---------- main render ---------- */
+        function renderPlayer() {
+          const P = piles(),
+            cp = curPile(),
+            left = P.total - S.drawn;
+          let safe = 0;
+          while (safe < 60 && chance(S.drawn + safe * 2, 2) === 0) safe++;
+          const p2 = chance(S.drawn, 2),
+            big = $("pbig");
+          let lede = "",
+            line = "",
+            warn = "";
+          if (p2 == null) {
+            big.textContent = "Empty";
+            big.style.color = "var(--hot)";
+            lede = "The player deck is out of cards.";
+            warn = "If you have to draw now, you lose.";
+          } else if (safe > 0) {
+            big.textContent = `Safe ${pl(safe, "turn")}`;
+            big.style.color = "var(--epi)";
+            const after = chance(S.drawn + safe * 2, 2);
+            lede = `No Epidemic can come up for the next ${pl(safe, "turn")}.`;
+            line =
+              after == null
+                ? "No Epidemics left before the deck runs out."
+                : `Then ${pct(after)} on the turn after.`;
+          } else {
+            big.textContent = pct(p2);
+            big.style.color =
+              p2 >= 0.5
+                ? "var(--hot)"
+                : p2 >= 0.2
+                  ? "var(--yellow)"
+                  : "var(--ink)";
+            lede = "chance of an Epidemic in the next 2 cards.";
+            if (cp)
+              line = `${pl(cp.end - S.drawn, "card")} left in this pile, and its Epidemic is still in there.`;
+          }
+          if (cp) {
+            if (S.epi < cp.i)
+              warn = `${pl(S.epi, "Epidemic")} logged, but you're in pile ${cp.i + 1}. One was probably missed.`;
+            else if (S.epi > cp.i + 1)
+              warn = "More Epidemics logged than piles reached. Check Setup.";
+          }
+          if (p2 != null && left < 2)
+            warn =
+              (warn ? warn + " " : "") +
+              `Only ${pl(left, "card")} left in the deck.`;
+          const d2 = double(S.drawn),
+            d2next = double(S.drawn + 2),
+            al = $("palert");
+          const known = p2 != null;
+          $("e2").hidden = known && !(d2 > 0);
+          $("e1").hidden = known && (p2 === 0 || d2 >= 1);
+          $("safe").hidden = known && p2 >= 1;
+          al.className = "alert";
+          if (d2 > 0)
+            al.textContent = `2 Epidemics possible this turn: ${pct(d2)} chance.`;
+          else if (d2next > 0) {
+            al.className = "alert soon";
+            al.textContent = `Next turn could bring 2 Epidemics (${pct(d2next)}) if none comes up this turn.`;
+          } else al.textContent = "";
+          const mt = $("pmeter"),
+            mi = mt.querySelector("i");
+          mt.hidden = !(p2 != null && safe === 0);
+          mi.style.width = p2 != null ? Math.round(p2 * 100) + "%" : "0";
+          mi.style.background = big.style.color;
+          $("plede").textContent = lede;
+          $("pline").textContent = line;
+          $("pwarn").textContent = warn;
+          $("pstats").innerHTML =
+            `<span><b>${Math.max(0, left)}</b>cards left</span><span><b>${S.epi}/${P.sizes.length}</b>Epidemics</span><span><b>${rate()}</b>infection rate</span>`;
+        }
+        function renderInf() {
+          const k = rate(),
+            inf = S.phase === "infect";
+          $("inext").textContent = inf
+            ? `Infect: ${S.inf} of ${k} cities drawn`
+            : `Then infect ${k} cities`;
+          $("pips").innerHTML = Array.from(
+            { length: k },
+            (_, i) => `<i class="${inf && i < S.inf ? "d" : ""}"></i>`,
+          ).join("");
+          const top = shuffled() ? new Set(S.strata[0]) : new Set();
+          $("cols").innerHTML = COLS.map((c) => {
+            const inDeck = S.strata.flat().filter((n) => COLOR[n] === c).length,
+              drawable = (S.strata[0] || []).filter((n) => COLOR[n] === c).length;
+            const onTop = [...top].filter((n) => COLOR[n] === c).length;
+            return `<button type="button" class="col" data-c="${c}" data-n="${drawable}" style="--c:var(--${c})"><b>${cap(c)}</b><span>${inDeck} in deck${onTop ? ` · ${onTop} on top` : ""}</span></button>`;
+          }).join("");
+          $("topbtn").textContent = shuffled()
+            ? `On top of deck (${S.strata[0].length})`
+            : "On top of deck";
+        }
+        function render() {
+          renderPlayer();
+          renderInf();
+          const inf = S.phase === "infect";
+          $("cardp").className = "card " + (inf ? "off" : "on");
+          $("cardi").className = "card " + (inf ? "on" : "off");
+          for (const b of $("cardp").querySelectorAll("button"))
+            b.disabled = inf;
+          for (const b of $("cardi").querySelectorAll(".col,#quiet"))
+            b.disabled = !inf || b.dataset.n === "0";
+          $("quiet").hidden = !inf;
+          $("rpop").disabled = !S.discard.length;
+          $("turn").textContent = `Turn ${S.turn}`;
+          $("undo").disabled = !hist.length;
+          if (sheet) drawSheet();
+        }
+
+        /* ---------- sheets ---------- */
+        const chipS = (n) =>
+          `<span class="chip" style="--c:var(--${COLOR[n]})"><i></i><span>${esc(n)}</span></span>`;
+        /* colour tabs + city list, for picking one card out of `list` */
+        function picker(list, s, colKey, segAttr, pickAttr, selKey) {
+          const avail = COLS.filter((c) => list.some((n) => COLOR[n] === c));
+          if (!avail.includes(s[colKey])) s[colKey] = avail[0];
+          const c = s[colKey];
+          return `${segRow(avail, c, segAttr)}<div class="list">${list
+            .filter((n) => COLOR[n] === c)
+            .sort()
+            .map(
+              (n) =>
+                `<button type="button" class="chip ${s[selKey] === n ? "sel" : ""}" style="--c:var(--${c})" ${pickAttr}="${esc(n)}"><i></i><span>${esc(n)}</span></button>`,
+            )
+            .join("")}</div>`;
+        }
+        const segRow = (cols, cur, attr) =>
+          `<div class="seg">${cols.map((c) => `<button type="button" ${attr}="${c}" data-c="${c}" style="--c:var(--${c})" aria-pressed="${cur === c}">${cap(c)}</button>`).join("")}</div>`;
+
+        function drawSheet() {
+          const el = $("sheet"),
+            s = sheet;
+          let h = "";
+          el.style.removeProperty("--c");
+          if (s.k === "setup") {
+            const c = s.cfg,
+              P = piles(c);
+            const step = (k) =>
+              `<div class="step"><button type="button" data-dec="${k}" aria-label="Fewer">−</button><input id="${k}" type="number" inputmode="numeric" value="${c[k]}"><button type="button" data-inc="${k}" aria-label="More">+</button></div>`;
+            h = `<h2 id="ovt">Setup</h2><div class="form">
+      <div class="f"><label>Players</label><div class="pl">${[2, 3, 4].map((n) => `<button type="button" data-pl="${n}" aria-pressed="${c.players === n}">${n}</button>`).join("")}</div></div>
+      <div class="f"><label for="funding">Funding level<small>Funded events added to the deck</small></label>${step("funding")}</div>
+      <div class="f"><label for="epi">Epidemic cards<small>Number of piles</small></label>${step("epi")}</div>
+    </div>
+    <div class="sum"><b>${P.total} cards</b> in the player deck after dealing ${HAND[c.players]} each: piles of ${P.sizes.map((x) => x - 1).join(" · ")} (bigger on top), plus 1 Epidemic in each.</div>
+    <div class="foot">${hasGame ? `<button type="button" class="resume" id="resume">Resume game</button>` : ""}<button type="button" class="go" id="tostart">${hasGame ? "New game" : "Next: starting cities"}</button></div>
+    ${hasGame ? '<p class="note">Resume keeps your game and applies any changes above. New game picks new starting cities and wipes this one.</p>' : ""}`;
+          } else if (s.k === "start") {
+            el.style.setProperty("--c", "var(--epi)");
+            const n = s.picks.length,
+              idx = new Map(s.picks.map((x, i) => [x, i]));
+            const slot = (from, cubes) =>
+              `<div class="slot"><b>${pl(cubes, "cube")}</b><div class="chips">${[
+                0, 1, 2,
+              ]
+                .map((j) => {
+                  const x = s.picks[from + j];
+                  return x
+                    ? `<button type="button" class="chip" style="--c:var(--${COLOR[x]})" data-unpick="${esc(x)}"><i></i><span>${esc(x)}</span></button>`
+                    : '<span class="empty"></span>';
+                })
+                .join("")}</div></div>`;
+            h = `<h2 id="ovt">Starting infections</h2><p class="note">Tap the 9 cities in the order you flip them. Tap a picked city to take it back.</p>
+    <div class="slots">${slot(0, 3)}${slot(3, 2)}${slot(6, 1)}</div>
+    ${segRow(COLS, s.c, "data-sc")}
+    <div class="list">${CITIES[s.c]
+      .map((x) => {
+        const i = idx.get(x);
+        return `<button type="button" class="chip ${i != null ? "sel" : ""}" style="--c:var(--${s.c})" data-spick="${esc(x)}" ${i == null && n >= 9 ? "disabled" : ""}><i></i><span>${esc(x)}</span>${i != null ? `<em>${i + 1}</em>` : ""}</button>`;
+      })
+      .join("")}</div>
+    <div class="foot"><button type="button" id="back">Back</button><button type="button" class="go" id="begin" ${n === 9 ? "" : "disabled"}>${n === 9 ? "Start game" : `${n} of 9 picked`}</button></div>`;
+          } else if (s.k === "city") {
+            el.style.setProperty("--c", `var(--${s.c})`);
+            const disc = new Set(S.discard),
+              rem = new Set(S.removed),
+              top = shuffled() ? new Set(S.strata[0]) : new Set(),
+              probs = nextProbs();
+            h = `<h2 id="ovt">${cap(s.c)}: which city?</h2><div class="list">${CITIES[
+              s.c
+            ]
+              .filter((n) => !rem.has(n))
+              .map((n) => {
+                const g = disc.has(n),
+                  deep = !g && shuffled() && !top.has(n);
+                return `<button type="button" class="chip ${g ? "gone" : deep ? "deep" : top.has(n) ? "hotc" : ""}" style="--c:var(--${s.c})" data-draw="${esc(n)}" ${g || deep ? "disabled" : ""}><i></i><span>${esc(n)}</span>${!g && top.has(n) ? `<em>${pct(probs[n])}</em>` : ""}</button>`;
+              })
+              .join(
+                "",
+              )}</div><p class="note">${shuffled() ? "Only the cities on top of the deck can come up. Faded: deeper in the deck. Struck through: in the discard pile." : "Struck through: already in the discard pile."}</p><div class="foot"><button type="button" data-close>Cancel</button></div>`;
+          } else if (s.k === "top") {
+            el.style.setProperty("--c", "var(--yellow)");
+            const probs = nextProbs();
+            if (!shuffled()) {
+              const n = S.strata[0]?.length || 0;
+              h = `<h2 id="ovt">On top of the deck</h2><p class="note">No Epidemic yet, so the deck order is unknown. Each of the ${n} cities left has a ${pct(n ? Math.min(1, rate() / n) : 0)} chance in the next infect step.</p>`;
+            } else {
+              const t = S.strata[0],
+                p = probs[t[0]];
+              h = `<h2 id="ovt">On top of the deck</h2><p class="note">These ${pl(t.length, "card")} were shuffled back on top at the last Epidemic. Each has a ${pct(p)} chance in the next infect step (draw ${rate()}).</p>
+      <div class="chips">${byCol(t).map(chipS).join("")}</div>`;
+              if (S.strata.length > 2) {
+                const nx = S.strata[1];
+                h += `<h3>Under those: from an earlier shuffle (${nx.length})</h3><div class="chips">${byCol(nx).map(chipS).join("")}</div>`;
+              }
+              const bot = S.strata[S.strata.length - 1];
+              h += `<h3>Then the rest of the deck: ${pl(bot.length, "card")}</h3><div class="chips">${COLS.map(
+                (c) => [c, bot.filter((n) => COLOR[n] === c).length],
+              )
+                .filter((x) => x[1])
+                .map(
+                  ([c, n]) =>
+                    `<span class="chip" style="--c:var(--${c})"><i></i>${n} ${c}</span>`,
+                )
+                .join("")}</div>`;
+            }
+            h += `<div class="foot"><button type="button" data-close>Dismiss</button></div>`;
+          } else if (s.k === "hist") {
+            const rows = [];
+            let lastT = null;
+            S.log
+              .slice()
+              .reverse()
+              .forEach((x) => {
+                const t = x.s ? 0 : x.t ?? -1;
+                if (t !== lastT) {
+                  lastT = t;
+                  rows.push(
+                    `<li class="tn">${t === 0 ? "Setup" : t < 0 ? "Earlier turns" : `Turn ${t}`}</li>`,
+                  );
+                }
+                if (x.p != null)
+                  rows.push(`<li class="pd">Player cards: no epidemic</li>`);
+                else if (x.q)
+                  rows.push(
+                    `<li class="pd">One Quiet Night: infect step skipped</li>`,
+                  );
+                else if (x.r)
+                  rows.push(
+                    `<li><i style="--c:var(--${COLOR[x.r]})"></i>${esc(x.r)}<small>removed from the game</small></li>`,
+                  );
+                else if (x.e)
+                  rows.push(
+                    `<li class="ep">Epidemic ${x.e}${x.c ? `: ${esc(x.c)} from the bottom, discard shuffled on top` : ""}</li>`,
+                  );
+                else
+                  rows.push(
+                    `<li><i style="--c:var(--${COLOR[x.c]})"></i>${esc(x.c)}${x.s ? "<small>setup</small>" : ""}</li>`,
+                  );
+              });
+            h = `<h2 id="ovt">History</h2><h3>Discard pile now (${S.discard.length})</h3>
+      <div class="chips">${
+        S.discard.length
+          ? S.discard.slice().reverse().map(chipS).join("")
+          : '<span class="note">Empty.</span>'
+      }</div>
+      <h3>Turn by turn, newest first</h3><ul class="log">${rows.join("") || '<li class="note">Nothing drawn yet.</li>'}</ul>
+      <div class="foot"><button type="button" data-close>Dismiss</button></div>`;
+          } else if (s.k === "rp") {
+            el.style.setProperty("--c", "var(--epi)");
+            h = `<h2 id="ovt">Resilient Population</h2><p class="note">Which card in the infection discard pile goes out of the game?</p>
+    ${picker(S.discard, s, "c", "data-rc", "data-rpick", "sel")}
+    <div class="foot"><button type="button" data-close>Cancel</button><button type="button" class="go" id="rpgo" ${s.sel ? "" : "disabled"}>Remove from game</button></div>`;
+          } else if (s.k === "epi") {
+            el.style.setProperty("--c", "var(--epi)");
+            const num = s.total - s.left + 1,
+              bottom = S.strata[S.strata.length - 1] || [];
+            const avail = COLS.filter((c) =>
+              bottom.some((n) => COLOR[n] === c),
+            );
+            if (!avail.includes(s.c)) s.c = avail[0];
+            h = `<h2 id="ovt" style="color:var(--epi)">Epidemic${s.total > 1 ? ` ${num} of ${s.total}` : ""}</h2>
+    <ol><li><b>Increase:</b> infection rate goes to ${rate(S.epi + 1)}.</li>
+    <li><b>Infect:</b> which city came off the <b>bottom</b>? It gets 3 cubes.</li></ol>
+    ${segRow(avail, s.c, "data-ec")}
+    <div class="list">${bottom
+      .filter((n) => COLOR[n] === s.c)
+      .sort()
+      .map(
+        (n) =>
+          `<button type="button" class="chip ${s.sel === n ? "sel" : ""}" style="--c:var(--${s.c})" data-pick="${esc(n)}"><i></i><span>${esc(n)}</span></button>`,
+      )
+      .join("")}</div>
+    ${
+      s.sel
+        ? `<div class="foot"><button type="button" id="erp" aria-pressed="${!!s.rpOn}">${s.rpOn ? "Not playing Resilient Population" : "Play Resilient Population first?"}</button></div>${
+            s.rpOn
+              ? `<p class="note">Pick the discard card to remove before it's shuffled back on top.</p>${picker([...S.discard, s.sel], s, "rc", "data-erc", "data-erp", "rp")}`
+              : ""
+          }`
+        : ""
+    }
+    <ol start="3"><li><b>Intensify:</b> shuffle the discard pile (${S.discard.length + 1 - (s.rp ? 1 : 0)} cards${s.rp ? `, without ${esc(s.rp)}` : " with that city"}) and put it on top.</li></ol>
+    <div class="foot"><button type="button" id="cancel">Cancel</button><button type="button" class="go" id="go" ${s.sel ? "" : "disabled"}>Done</button></div>`;
+          }
+          el.innerHTML = h;
+          $("ov").hidden = false;
+        }
+        function open(s) {
+          sheet = s;
+          drawSheet();
+          $("sheet").scrollTop = 0;
+        }
+        function close() {
+          if (!sheet) return;
+          if ((sheet.k === "setup" || sheet.k === "start") && !hasGame) return;
+          if (sheet.k === "epi") S = JSON.parse(sheet.before);
+          sheet = null;
+          $("ov").hidden = true;
+          render();
+        }
+        const openSetup = () =>
+          open({
+            k: "setup",
+            cfg: {
+              players: S.cfg.players,
+              funding: S.cfg.funding,
+              epi: S.cfg.epi,
+              ...FIXED,
+            },
+          });
+
+        /* ---------- events ---------- */
+        const LIM = { funding: [0, 20], epi: [1, 10] };
+        document.addEventListener("click", (e) => {
+          if (e.target.id === "ov") {
+            close();
+            return;
+          }
+          const b = e.target.closest("button");
+          if (!b || b.disabled) return;
+          const id = b.id,
+            d = b.dataset;
+          if ("close" in d || id === "cancel") return close();
+          if (id === "undo") {
+            if (!hist.length) return;
+            S = JSON.parse(hist.pop());
+            save();
+            render();
+            return;
+          }
+          if (id === "setup") return openSetup();
+          if (id === "safe")
+            return commit(() => {
+              S.log.push({ p: 0, t: S.turn });
+              S.drawn += 2;
+              toInfect();
+            });
+          if (id === "quiet")
+            return commit(() => {
+              S.log.push({ q: 1, t: S.turn });
+              endTurn();
+            });
+          if (id === "e1" || id === "e2") {
+            const n = id === "e2" ? 2 : 1;
+            return open({
+              k: "epi",
+              before: JSON.stringify(S),
+              extra: 2 - n,
+              left: n,
+              total: n,
+              sel: null,
+              c: null,
+            });
+          }
+          if (b.classList.contains("col")) return open({ k: "city", c: d.c });
+          if (id === "topbtn") return open({ k: "top" });
+          if (id === "histbtn") return open({ k: "hist" });
+          if (d.draw && !(S.strata[0] || []).includes(d.draw)) return;
+          if (d.draw) {
+            sheet = null;
+            $("ov").hidden = true;
+            return commit(() => {
+              drawCity(d.draw);
+              if (S.phase === "infect" && ++S.inf >= rate()) endTurn();
+            });
+          }
+          if (id === "rpop") return open({ k: "rp", c: null, sel: null });
+          if (d.rc) {
+            sheet.c = d.rc;
+            sheet.sel = null;
+            drawSheet();
+            return;
+          }
+          if (d.rpick) {
+            sheet.sel = d.rpick;
+            drawSheet();
+            return;
+          }
+          if (id === "rpgo" && sheet?.sel) {
+            const n = sheet.sel;
+            sheet = null;
+            $("ov").hidden = true;
+            return commit(() => removeCard(n));
+          }
+          if (id === "erp") {
+            sheet.rpOn = !sheet.rpOn;
+            sheet.rp = null;
+            drawSheet();
+            return;
+          }
+          if (d.erc) {
+            sheet.rc = d.erc;
+            drawSheet();
+            return;
+          }
+          if (d.erp) {
+            sheet.rp = d.erp;
+            drawSheet();
+            return;
+          }
+          if (d.ec) {
+            sheet.c = d.ec;
+            sheet.sel = null;
+            drawSheet();
+            return;
+          }
+          if (d.pick) {
+            if (sheet.rp === sheet.sel) sheet.rp = null;
+            sheet.sel = d.pick;
+            drawSheet();
+            return;
+          }
+          if (id === "go" && sheet?.k === "epi") {
+            const s = sheet;
+            epidemic(s.sel, s.rp);
+            s.rp = null;
+            s.rpOn = false;
+            S.drawn++;
+            s.left--;
+            s.sel = null;
+            if (s.left > 0) {
+              drawSheet();
+              return;
+            }
+            S.drawn += s.extra;
+            toInfect();
+            hist.push(s.before);
+            if (hist.length > 60) hist.shift();
+            sheet = null;
+            $("ov").hidden = true;
+            save();
+            render();
+            return;
+          }
+          /* setup */
+          if (d.pl) {
+            sheet.cfg.players = +d.pl;
+            drawSheet();
+            return;
+          }
+          if (d.inc || d.dec) {
+            const k = d.inc || d.dec,
+              [mn, mx] = LIM[k];
+            sheet.cfg[k] = Math.min(
+              mx,
+              Math.max(mn, sheet.cfg[k] + (d.inc ? 1 : -1)),
+            );
+            drawSheet();
+            return;
+          }
+          if (id === "resume") {
+            const c = sheet.cfg;
+            sheet = null;
+            $("ov").hidden = true;
+            const same = ["players", "funding", "epi"].every(
+              (k) => S.cfg[k] === c[k],
+            );
+            if (same) render();
+            else commit(() => (S.cfg = { ...S.cfg, ...c }));
+            return;
+          }
+          if (id === "tostart") {
+            open({ k: "start", cfg: sheet.cfg, picks: [], c: "blue" });
+            return;
+          }
+          /* starting cities */
+          if (id === "back") {
+            open({ k: "setup", cfg: sheet.cfg });
+            return;
+          }
+          if (d.sc) {
+            sheet.c = d.sc;
+            drawSheet();
+            return;
+          }
+          if (d.spick) {
+            const p = sheet.picks,
+              i = p.indexOf(d.spick);
+            if (i >= 0) p.splice(i, 1);
+            else if (p.length < 9) p.push(d.spick);
+            drawSheet();
+            return;
+          }
+          if (d.unpick) {
+            sheet.picks = sheet.picks.filter((x) => x !== d.unpick);
+            drawSheet();
+            return;
+          }
+          if (id === "begin" && sheet.picks.length === 9) {
+            if (hasGame) push();
+            else hist = [];
+            S = fresh(sheet.cfg);
+            sheet.picks.forEach((x) => drawCity(x, true));
+            hasGame = true;
+            sheet = null;
+            $("ov").hidden = true;
+            save();
+            render();
+            return;
+          }
+        });
+        document.addEventListener("change", (e) => {
+          const t = e.target;
+          if (t.id in LIM && sheet?.k === "setup") {
+            const [mn, mx] = LIM[t.id],
+              v = parseInt(t.value, 10);
+            if (!isNaN(v)) sheet.cfg[t.id] = Math.min(mx, Math.max(mn, v));
+            drawSheet();
+          }
+        });
+        document.addEventListener("keydown", (e) => {
+          if (e.key === "Escape" && sheet) close();
+        });
+
+        /* ---------- boot ---------- */
+        function start(data) {
+          let L = null;
+          if (data && data.S) L = data;
+          else
+            try {
+              L = JSON.parse(localStorage.getItem(KEY) || "null");
+            } catch (e) {}
+          if (L && L.S && L.S.v === 1 && !L.S.example) {
+            S = L.S;
+            S.log = S.log || [];
+            S.phase = S.phase || "draw";
+            S.inf = S.inf || 0;
+            S.turn = S.turn || 1;
+            Object.assign(S.cfg, FIXED);
+            hist = Array.isArray(L.hist) ? L.hist : [];
+            hasGame = true;
+          } else {
+            S = fresh();
+            hist = [];
+            hasGame = false;
+          }
+          window.claude?.hot?.snapshot?.(() => ({ S, hist }));
+          render();
+          openSetup();
+        }
+        window.claude?.hot?.ready
+          ? window.claude.hot.ready(start)
+          : start(window.claude?.hot?.data ?? {});
+      }
+    </script>
+  </body>
+</html>
